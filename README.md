@@ -203,3 +203,11 @@ Now we introduce Vector databases. These vector database use special indexing te
 
 - Explain the idea of chunking.
 - Discuss chunking approaches: Fixed size chunking, chunk overlap (with a 20% rule), semantic chunking which is a type of chunking that respects natural language structure like sentences and paragraphs. Each chunk contains complete thoughts as the author organized them. Here we splits at natural breaks like sentences or paragraphs. Something cool which we can do is combine chunk overlap with semantic chunking to get the added benefit of context continuity and meaning. Even with semantic chunking, there are still issues because human text is filled with infinite number of edge cases and writing code for every single one of them cann be overly tasking. Researchers made an improvement on the Semantic search, proposing COLBERT (pronounced cole-bear) which represents a document as many contextual embeddings instead of one embedding for the whole document. ColBERT is an example of multi-vector retrieval (MVR), where a document or chunk is represented by multiple vectors, such as one per token, rather than a single vector per chunk. Now the tradeoff with this approach is that it consumes space and compute because each chunk/document has to store many vectors. Late chunking is also another advanced technique to deal with the earlier problem. In this technique, the embedding model runs over the full test document then create chunk embeddings based on token embeddings that already saw the broader context. Each chunk carries more meaningful context because the model has seen how its words fit into the larger document.
+
+5. ## Hybrid Search
+The idea of hybrid search is combining Keyword search with Semantic search to get more precise results.
+ - Score normalization: This is for if we wanted to combine semantic search with BM25 (our inverted text document) search algorithm. We would do this because we can't directly compare BM25 and semantic scores because they're on different scales. Some examples of this technique are:
+    - Min Max Normalization (Procedure):
+    - Start with the list of scores
+    - Find the mininimum and maximum score
+    - For each of the scores, calculate its normalized values: (score - min_score)/ (max_score - min_score)
