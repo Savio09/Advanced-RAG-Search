@@ -2,28 +2,28 @@
 
 ## Structure
 
-* `cli/`: contains the keyword search cli tool
-* `docs/`: contains the documentation
+- `cli/`: contains the keyword search cli tool
+- `docs/`: contains the documentation
 
 # Lifecycle
 
 1. ## Preprocessing:
 
-In this step, we start with the raw data. Relative to my application, I started witb doing some simple search on the movie database. I simply take the query from the user and then do a walk through all the movies in the database. If any movie contains the search term, I add it to the result. This might be the use case for applications where identifying exact matches are important, but sometimes, we want to simulate user intent. This is where the idea of tokenization comes in. 
+In this step, we start with the raw data. Relative to my application, I started witb doing some simple search on the movie database. I simply take the query from the user and then do a walk through all the movies in the database. If any movie contains the search term, I add it to the result. This might be the use case for applications where identifying exact matches are important, but sometimes, we want to simulate user intent. This is where the idea of tokenization comes in.
 
- - Tokenization: In this step, we break down the text into smaller units called tokens. 
+- Tokenization: In this step, we break down the text into smaller units called tokens.
 
- - Normalization: In this step, we normalize the text by converting it to lowercase and removing punctuation. 
+- Normalization: In this step, we normalize the text by converting it to lowercase and removing punctuation.
 
- - Stop words removal: In this step, we remove stop words from the text. 
+- Stop words removal: In this step, we remove stop words from the text.
 
- - Stemming: In this step, we stem the text by reducing it to its root form. 
+- Stemming: In this step, we stem the text by reducing it to its root form.
 
-All of this taken together form the core of the preprocessing stage of a RAG pipeline. 
+All of this taken together form the core of the preprocessing stage of a RAG pipeline.
 
 2. ## Indexing
 
- Indexing is a way of mapping words to documents. In a naive search, we might go through all the movies and check if the search term is in the title. This is inefficient, so we create an index that maps words to the documents that contain them. For example, if we have a movie database with the following movies:
+Indexing is a way of mapping words to documents. In a naive search, we might go through all the movies and check if the search term is in the title. This is inefficient, so we create an index that maps words to the documents that contain them. For example, if we have a movie database with the following movies:
 
 ```
 1. The Matrix
@@ -50,11 +50,11 @@ $\text{IDF}(q_i) = \log\!\left(\frac{N - df(q_i) + 0.5}{df(q_i) + 0.5} + 1\right
 where:
 
 - **$N$** — the total number of documents in the corpus (in my code, `len(self.docmap)`).
-- **$df(q_i)$** — the *document frequency* of $q_i$: the number of documents that contain the term (in my code, `len(self.get_documents(q_i))`). This counts *documents*, not how many times the word occurs.
+- **$df(q_i)$** — the _document frequency_ of $q_i$: the number of documents that contain the term (in my code, `len(self.get_documents(q_i))`). This counts _documents_, not how many times the word occurs.
 - **$0.5$** — smoothing constants in the numerator and denominator, so we never divide by zero and the ratio stays well-behaved for both rare and common terms.
 - **$+\,1$ inside the log** — keeps the IDF from ever going negative, even for a term that appears in more than half the documents (plain BM25 IDF without it can go negative).
 
-The intuition: a term in *few* documents gets a *high* IDF (it's discriminating), and a term in *most* documents gets a *low* IDF (it's close to a stop word).
+The intuition: a term in _few_ documents gets a _high_ IDF (it's discriminating), and a term in _most_ documents gets a _low_ IDF (it's close to a stop word).
 
 ### Walking a sample through the pipeline
 
@@ -105,7 +105,7 @@ hero -> {3}       fight -> {3}      crime -> {3}
 3 -> {"id": 3, "title": "The Dark Knight", ...}
 ```
 
-`term_frequencies` (document ID -> count of each token *within that document*) — note `lion` appears twice in doc 1:
+`term_frequencies` (document ID -> count of each token _within that document_) — note `lion` appears twice in doc 1:
 
 ```
 1 -> {lion: 2, king: 1, young: 1, run: 1, danger: 1}
@@ -125,48 +125,48 @@ $\text{IDF}(\text{king}) = \log\!\left(\frac{3 - 2 + 0.5}{2 + 0.5} + 1\right) = 
 
 So the rarer term `lion` (0.98) outscores the common term `king` (0.47) — exactly the behaviour we want from IDF.
 
-That gives me the IDF half of each term's score. The other half is the **term-frequency component**, and this is where BM25 does something cleverer than plain TF-IDF: it *saturates* the count and *normalizes* it by document length. I've implemented both, so let me keep walking the same example through them.
+That gives me the IDF half of each term's score. The other half is the **term-frequency component**, and this is where BM25 does something cleverer than plain TF-IDF: it _saturates_ the count and _normalizes_ it by document length. I've implemented both, so let me keep walking the same example through them.
 
-**Step 5 — Term frequency saturation.** With plain TF-IDF, a word that appears 10 times counts 10× as much as a word that appears once. That's rarely what I actually want: once a movie's description is clearly *about* lions, the 8th mention of "lion" tells me very little more than the 2nd did. BM25 models this with a *saturating* term frequency:
+**Step 5 — Term frequency saturation.** With plain TF-IDF, a word that appears 10 times counts 10× as much as a word that appears once. That's rarely what I actually want: once a movie's description is clearly _about_ lions, the 8th mention of "lion" tells me very little more than the 2nd did. BM25 models this with a _saturating_ term frequency:
 
 $\text{tf}_{\text{BM25}} = \frac{f \cdot (k_1 + 1)}{f + k_1}$
 
 where $f$ is the raw term frequency (my `get_tf`) and $k_1$ is a tuning knob (I default it to `BM25_K1 = 1.5`). The shape is the whole point it climbs fast for the first few occurrences, then flattens toward a ceiling of $k_1 + 1$. NOTE: I chose 1.5 because conventionally, it works best in practice.
 
-| raw $f$ | saturated tf ($k_1 = 1.5$) |
-|---------|-----------------------------|
-| 1       | 1.00 |
-| 2       | 1.43 |
-| 5       | 1.92 |
-| 10      | 2.17 |
+| raw $f$ | saturated tf ($k_1 = 1.5$)    |
+| ------- | ----------------------------- |
+| 1       | 1.00                          |
+| 2       | 1.43                          |
+| 5       | 1.92                          |
+| 10      | 2.17                          |
 | ∞       | 2.50 (the ceiling, $k_1 + 1$) |
 
 In my toy corpus, `lion` occurs twice in document 1 ($f = 2$), which saturates to:
 
 $$\frac{2 \cdot (1.5 + 1)}{2 + 1.5} = \frac{5}{3.5} \approx 1.43$$
 
-$k_1$ controls *how fast* diminishing returns kick in: a smaller $k_1$ saturates sooner (frequency barely matters past the first hit), a larger $k_1$ keeps rewarding repeats for longer.
+$k_1$ controls _how fast_ diminishing returns kick in: a smaller $k_1$ saturates sooner (frequency barely matters past the first hit), a larger $k_1$ keeps rewarding repeats for longer.
 
-**Step 6 — Document length normalization.** There's still a bias to fix. A long document has more room to mention "lion" a few times just by being long, not because it's more *about* lions. BM25 corrects for this by comparing a document's length to the corpus average, through a second knob $b$ (I default it to `BM25_B = 0.75`), folded into the denominator:
+**Step 6 — Document length normalization.** There's still a bias to fix. A long document has more room to mention "lion" a few times just by being long, not because it's more _about_ lions. BM25 corrects for this by comparing a document's length to the corpus average, through a second knob $b$ (I default it to `BM25_B = 0.75`), folded into the denominator:
 
 $$\text{tf}_{\text{BM25}} = \frac{f \cdot (k_1 + 1)}{f + k_1 \cdot \left(1 - b + b \cdot \dfrac{|D|}{\bar{d}}\right)}$$
 
 where $|D|$ is this document's length in tokens (my `doc_lengths[doc_id]`) and $\bar{d}$ is the average document length across the corpus (my private `__get_avg_doc_length`). The bracketed factor is the normalizer:
 
 - If the document is exactly average length, $|D| / \bar{d} = 1$ and the factor is $1$ — no change.
-- A *longer*-than-average document makes the factor $> 1$, inflating the denominator and *dragging the score down*.
-- A *shorter*-than-average document makes it $< 1$, *lifting the score up*.
+- A _longer_-than-average document makes the factor $> 1$, inflating the denominator and _dragging the score down_.
+- A _shorter_-than-average document makes it $< 1$, _lifting the score up_.
 - $b$ sets how strongly this applies: $b = 0$ turns normalization off entirely, $b = 1$ applies it fully.
 
-My toy corpus is a poor place to show this off, because all three documents happen to be 6 tokens long — so $|D| / \bar{d} = 1$ everywhere and the factor does nothing. The effect shows up on the real 5000-movie index. Take the movie *Brave* (id `4651`): it's a short entry at 142 tokens against a corpus average of ~486, so it sits well below average. Watching its `bm25tf` score for the token `merida` (raw $f = 6$) as I turn $b$ up:
+My toy corpus is a poor place to show this off, because all three documents happen to be 6 tokens long — so $|D| / \bar{d} = 1$ everywhere and the factor does nothing. The effect shows up on the real 5000-movie index. Take the movie _Brave_ (id `4651`): it's a short entry at 142 tokens against a corpus average of ~486, so it sits well below average. Watching its `bm25tf` score for the token `merida` (raw $f = 6$) as I turn $b$ up:
 
 | $b$            | length factor | `bm25tf` |
-|----------------|---------------|----------|
-| 0 (off)        | 1.000         | 2.00 |
-| 0.75 (default) | 0.469         | 2.24 |
-| 1 (full)       | 0.292         | 2.33 |
+| -------------- | ------------- | -------- |
+| 0 (off)        | 1.000         | 2.00     |
+| 0.75 (default) | 0.469         | 2.24     |
+| 1 (full)       | 0.292         | 2.33     |
 
-The more I let normalization act, the more this *short* document is rewarded for mentioning `merida` six times — which is right, because six hits in 142 tokens is a far stronger signal than six hits in a 1000-token synopsis would be.
+The more I let normalization act, the more this _short_ document is rewarded for mentioning `merida` six times — which is right, because six hits in 142 tokens is a far stronger signal than six hits in a 1000-token synopsis would be.
 
 **Putting it together.** The full score for a query is then simple: for each query token, multiply its saturated-and-normalized term frequency by its BM25 IDF, and sum those products over the query:
 
@@ -194,3 +194,5 @@ And if we want funny movies by anyone else but not Kevin Hart, that's simply a s
 funny movies not by Kevin Hart: [0.7, 0.1, 0.3]
 
 ```
+
+The process is quite straight forward, take your text corpus and make it into an embedding, and then take the user sends and also make that into an embedding. Once you have both embeddings, which must be encoded using the same model or else their mathematical space is incompatible and you get incorrect matches when you try to run the cosine similarity calculation on both embeddings. So we loop through each of the embedding vector for each word in our corpus and then compute the similarity score with the vector embedding representing the user query. We collect those into an array and then we can return the top matches from the sorted array/max heap. However the fact that we have to compare the user query embedding vector with every vector embedding in the corpus results in the problem of latency. It increases latency, so to combat that one of the things which we do is Locality Sensitive Hashing. It is this idea of grouping similar vectors in our text corpus into buckets using special hash functions. Then when the user queries, we take their query, convert into an embedding, use that same hash function on the query embedding and then we're able to find what bucket contains queries most similar to our query and then run a cosine similary comparison with the query vector and every other vector in that bucket so that we can return our top k matches. Now this reduces accuracy. In ML terms, this would be "recall". So it reduces recall. What this means practically is that there could be a bucket which also contains some close matches to our embedding just in a bucket next to the bucket which the query fell in, and we miss those documents corresponding to those embeddings. So one thing which we can do to combat this, is to have several hash functions to create multiple buckets, and then we can use those hash functions each time on the query to find several bucket which that query vector could potentially fall in which we might have missed, take the results from each of those buckets, aggregate them and send them. The tradeoff which we make here is that for the recall which we get, we spend more time and extra memory.
