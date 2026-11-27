@@ -199,4 +199,7 @@ The process is quite straight forward, take your text corpus and make it into an
 
 Now we introduce Vector databases. These vector database use special indexing techniques to accelerate similarity search and help us escape the fault of maxing out the RAM on our computer because they store information on disk. Furthermore using a vector database also gives us the added advantage of a distributed architecture. Some of the popular vector databases include: PGVector, sqlite-vec, LanceDB, and Weaviate.
 
+4. ## Chunking
+- Explain the idea of chunking.
+- Discuss chunking approaches: Fixed size chunking, chunk overlap (with a 20% rule)
 
