@@ -1,4 +1,5 @@
 from pathlib import Path
+import re
 
 from sentence_transformers import SentenceTransformer
 import numpy as np
@@ -6,6 +7,26 @@ import numpy as np
 from parse_json import load_movies
 
 EMBEDDINGS_PATH = Path("cache/movie_embeddings.npy")
+
+
+def semantic_chunk_text(text: str, max_chunk_size: int = 4, overlap: int = 0) -> list[str]:
+    if max_chunk_size <= 0:
+        raise ValueError("--max-chunk-size must be greater than zero")
+    if not 0 <= overlap < max_chunk_size:
+        raise ValueError("--overlap must be non-negative and less than --max-chunk-size")
+
+    sentences = [
+        sentence.strip()
+        for sentence in re.split(r"(?<=[.!?])\s+", text)
+        if sentence.strip()
+    ]
+    chunks = []
+    step = max_chunk_size - overlap
+    for start in range(0, len(sentences), step):
+        chunks.append(" ".join(sentences[start : start + max_chunk_size]))
+        if start + max_chunk_size >= len(sentences):
+            break
+    return chunks
 
 
 def verify_model():

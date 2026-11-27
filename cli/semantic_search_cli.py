@@ -6,6 +6,7 @@ from lib.semantic_search import (
     verify_embeddings,
     embed_query_text,
     semantic_search,
+    semantic_chunk_text,
 )
 
 
@@ -25,6 +26,12 @@ def main() -> None:
     )
     embed_query_parser.add_argument("query", type=str, help="Search query")
 
+    search_parser = subparsers.add_parser("search", help="Search movies by meaning")
+    search_parser.add_argument("query", type=str, help="Search query")
+    search_parser.add_argument(
+        "--limit", type=int, default=5, help="Number of results to return"
+    )
+
     chunker = subparsers.add_parser("chunk", help="Create chunks for the data")
     chunker.add_argument("text", type=str, help="Text to chunk")
     chunker.add_argument(
@@ -34,10 +41,13 @@ def main() -> None:
         "--overlap", type=int, default=0, help="Number of words shared between chunks"
     )
 
-    search_parser = subparsers.add_parser("search", help="Search movies by meaning")
-    search_parser.add_argument("query", type=str, help="Search query")
-    search_parser.add_argument(
-        "--limit", type=int, default=5, help="Number of results to return"
+    semantic_chunk = subparsers.add_parser("semantic-chunk", help="Create semantic chunks")
+    semantic_chunk.add_argument("text", type=str, help="Text to chunk")
+    semantic_chunk.add_argument(
+        "--max-chunk-size", type=int, default=4, help="Maximum number of sentences per chunk"
+    )
+    semantic_chunk.add_argument(
+        "--overlap", type=int, default=0, help="Number of sentences shared between chunks"
     )
     args = parser.parse_args()
 
@@ -52,11 +62,21 @@ def main() -> None:
             verify_embeddings()
         case "search":
             semantic_search(args.query, args.limit)
+        case "semantic-chunk":
+            try:
+                chunks = semantic_chunk_text(args.text, args.max_chunk_size, args.overlap)
+            except ValueError as error:
+                semantic_chunk.error(str(error))
+            print(f"Semantically chunking {len(args.text)} characters")
+            for index, chunk in enumerate(chunks, start=1):
+                print(f"{index}. {chunk}")
         case "chunk":
             if args.chunk_size <= 0:
                 chunker.error("--chunk-size must be greater than zero")
             if not 0 <= args.overlap < args.chunk_size:
-                chunker.error("--overlap must be non-negative and less than --chunk-size")
+                chunker.error(
+                    "--overlap must be non-negative and less than --chunk-size"
+                )
             words = args.text.split()
             print(f"Chunking {len(args.text)} characters")
             step = args.chunk_size - args.overlap
