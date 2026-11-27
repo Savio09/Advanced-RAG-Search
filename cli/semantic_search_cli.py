@@ -1,5 +1,7 @@
 import argparse
 
+from lib.chunked_semantic_search import ChunkedSemanticSearch
+from parse_json import load_movies
 from lib.semantic_search import (
     verify_model,
     embed_text,
@@ -15,6 +17,7 @@ def main() -> None:
     subparsers = parser.add_subparsers(dest="command", required=True)
     subparsers.add_parser("verify", help="Verify the model loads appropriately")
     subparsers.add_parser("verify-embeddings", help="Verify the movie embeddings")
+    subparsers.add_parser("embed-chunks", help="Create embeddings for movie description chunks")
 
     embed_text_parser = subparsers.add_parser(
         "embed-text", help="Create a text embedding"
@@ -60,6 +63,11 @@ def main() -> None:
             embed_query_text(args.query)
         case "verify-embeddings":
             verify_embeddings()
+        case "embed-chunks":
+            documents = load_movies("data/movies.json")
+            search_engine = ChunkedSemanticSearch()
+            embeddings = search_engine.load_or_create_chunk_embeddings(documents)
+            print(f"Generated {len(embeddings)} chunked embeddings")
         case "search":
             semantic_search(args.query, args.limit)
         case "semantic-chunk":
