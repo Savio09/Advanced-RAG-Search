@@ -35,6 +35,14 @@ def main() -> None:
         "--limit", type=int, default=5, help="Number of results to return"
     )
 
+    search_chunked_parser = subparsers.add_parser(
+        "search-chunked", help="Search movies using their best matching chunk"
+    )
+    search_chunked_parser.add_argument("query", type=str, help="Search query")
+    search_chunked_parser.add_argument(
+        "--limit", type=int, default=5, help="Number of results to return"
+    )
+
     chunker = subparsers.add_parser("chunk", help="Create chunks for the data")
     chunker.add_argument("text", type=str, help="Text to chunk")
     chunker.add_argument(
@@ -70,6 +78,14 @@ def main() -> None:
             print(f"Generated {len(embeddings)} chunked embeddings")
         case "search":
             semantic_search(args.query, args.limit)
+        case "search-chunked":
+            documents = load_movies("data/movies.json")
+            search_engine = ChunkedSemanticSearch()
+            search_engine.load_or_create_chunk_embeddings(documents)
+            results = search_engine.search_chunks(args.query, args.limit)
+            for i, result in enumerate(results, start=1):
+                print(f"\n{i}. {result['title']} (score: {result['score']:.4f})")
+                print(f"   {result['document']}...")
         case "semantic-chunk":
             try:
                 chunks = semantic_chunk_text(args.text, args.max_chunk_size, args.overlap)

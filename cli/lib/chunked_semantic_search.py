@@ -3,7 +3,7 @@ from pathlib import Path
 
 import numpy as np
 
-from .semantic_search import SemanticSearch, semantic_chunk_text
+from .semantic_search import SemanticSearch, cosine_similarity, semantic_chunk_text
 
 CHUNK_EMBEDDINGS_PATH = Path("cache/chunk_embeddings.npy")
 CHUNK_METADATA_PATH = Path("cache/chunk_metadata.json")
@@ -56,3 +56,44 @@ class ChunkedSemanticSearch(SemanticSearch):
                 self.chunk_metadata = json.load(f)["chunks"]
             return self.chunk_embeddings
         return self.build_chunk_embeddings(documents)
+
+    def search_chunks(self, query: str, limit: int = 10) -> list[dict]:
+        if self.chunk_embeddings is None or self.chunk_metadata is None:
+            raise ValueError(
+                "No chunk embeddings loaded. Call `load_or_create_chunk_embeddings` first."
+            )
+        query_embedding = self.generate_embedding(query)
+        chunk_scores = []
+        for embedding, metadata in zip(self.chunk_embeddings, self.chunk_metadata):
+            chunk_scores.append(
+                {
+                    "chunk_idx": metadata["chunk_idx"],
+                    "movie_idx": metadata["movie_idx"],
+                    "score": cosine_similarity(embedding, query_embedding),
+                }
+            )
+
+        movie_scores = {}
+        for chunk_score in chunk_scores:
+            movie_idx = chunk_score["movie_idx"]
+            if (
+                movie_idx not in movie_scores
+                or chunk_score["score"] > movie_scores[movie_idx]["score"]
+            ):
+                movie_scores[movie_idx] = chunk_score
+
+        ranked_movies = sorted(
+            movie_scores.values(), key=lambda movie: movie["score"], reverse=True
+        )
+        results = []
+        for movie_score in ranked_movies[: max(0, limit)]:
+            doc = self.documents[movie_score["movie_idx"]]
+            results.append(
+                {
+                    "id": doc["id"],
+                    "title": doc["title"],
+                    "document": doc["description"][:100],
+                    "score": round(float(movie_score["score"]), 3),
+                }
+            )
+        return results
