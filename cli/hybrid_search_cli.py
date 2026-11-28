@@ -19,6 +19,9 @@ def main() -> None:
     rrf_parser.add_argument("query", type=str, help="Search query")
     rrf_parser.add_argument("-k", type=int, default=60, help="Non-negative rank smoothing constant")
     rrf_parser.add_argument("--limit", type=int, default=5, help="Number of results to return")
+    rrf_parser.add_argument(
+        "--enhance", type=str, choices=["spell"], help="Query enhancement method"
+    )
 
     args = parser.parse_args()
 
@@ -53,8 +56,14 @@ def main() -> None:
             from lib.hybrid_search import HybridSearch
             from parse_json import load_movies
 
+            query = args.query
+            if args.enhance == "spell":
+                from lib.query_enhancement import correct_spelling
+
+                query = correct_spelling(query)
+                print(f"Enhanced query ({args.enhance}): '{args.query}' -> '{query}'\n")
             search = HybridSearch(load_movies("data/movies.json"))
-            results = search.rrf_search(args.query, args.k, args.limit)
+            results = search.rrf_search(query, args.k, args.limit)
             for i, result in enumerate(results[:args.limit], start=1):
                 if i > 1:
                     print()
