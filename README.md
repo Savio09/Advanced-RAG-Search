@@ -205,9 +205,26 @@ Now we introduce Vector databases. These vector database use special indexing te
 - Discuss chunking approaches: Fixed size chunking, chunk overlap (with a 20% rule), semantic chunking which is a type of chunking that respects natural language structure like sentences and paragraphs. Each chunk contains complete thoughts as the author organized them. Here we splits at natural breaks like sentences or paragraphs. Something cool which we can do is combine chunk overlap with semantic chunking to get the added benefit of context continuity and meaning. Even with semantic chunking, there are still issues because human text is filled with infinite number of edge cases and writing code for every single one of them cann be overly tasking. Researchers made an improvement on the Semantic search, proposing COLBERT (pronounced cole-bear) which represents a document as many contextual embeddings instead of one embedding for the whole document. ColBERT is an example of multi-vector retrieval (MVR), where a document or chunk is represented by multiple vectors, such as one per token, rather than a single vector per chunk. Now the tradeoff with this approach is that it consumes space and compute because each chunk/document has to store many vectors. Late chunking is also another advanced technique to deal with the earlier problem. In this technique, the embedding model runs over the full test document then create chunk embeddings based on token embeddings that already saw the broader context. Each chunk carries more meaningful context because the model has seen how its words fit into the larger document.
 
 5. ## Hybrid Search
-The idea of hybrid search is combining Keyword search with Semantic search to get more precise results.
- - Score normalization: This is for if we wanted to combine semantic search with BM25 (our inverted text document) search algorithm. We would do this because we can't directly compare BM25 and semantic scores because they're on different scales. Some examples of this technique are:
-    - Min Max Normalization (Procedure):
+   The idea of hybrid search is combining Keyword search with Semantic search to get more precise results.
+
+- Score normalization: This is for if we wanted to combine semantic search with BM25 (our inverted text document) search algorithm. We would do this because we can't directly compare BM25 and semantic scores because they're on different scales. An example of this technique is:
+  - Min Max Normalization (Procedure):
     - Start with the list of scores
     - Find the mininimum and maximum score
     - For each of the scores, calculate its normalized values: (score - min_score)/ (max_score - min_score)
+
+    After all of these, we do a weighted combination, using this formula:
+
+    ```
+    def hybrid_score(bm25_score: float, semantic_score: float, alpha: float = 0.5) -> float:
+    return alpha * bm25_score + (1 - alpha) * semantic_score
+    ```
+
+  - Reciprocal Rank Fusion: this is an even better way of combining both semantic search score with bm25 score. How it achieves this is by skipping scores entirely. Here we use rank which is just a position in the list. The reciprocal rank function score is calculated using this formula:
+
+  ```
+  def rrf_score(rank: int, k: int = 60) -> float:
+    return 1 / (k + rank)
+  ```
+
+  NOTE: The k parameter (a constant) controls how much more weight we give to higher-ranked results vs. lower-ranked ones.
