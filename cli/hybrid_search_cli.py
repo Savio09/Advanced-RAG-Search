@@ -20,7 +20,10 @@ def main() -> None:
     rrf_parser.add_argument("-k", type=int, default=60, help="Non-negative rank smoothing constant")
     rrf_parser.add_argument("--limit", type=int, default=5, help="Number of results to return")
     rrf_parser.add_argument(
-        "--enhance", type=str, choices=["spell"], help="Query enhancement method"
+        "--enhance", type=str, choices=["spell", "rewrite", "expand"], help="Query enhancement method"
+    )
+    rrf_parser.add_argument(
+        "--rerank-method", type=str, choices=["individual"], help="LLM re-ranking method"
     )
 
     args = parser.parse_args()
@@ -57,22 +60,38 @@ def main() -> None:
             from parse_json import load_movies
 
             query = args.query
-            if args.enhance == "spell":
-                from lib.query_enhancement import correct_spelling
+            if args.enhance:
+                from lib.query_enhancement import correct_spelling, rewrite_query, expand_query
 
-                query = correct_spelling(query)
+                if args.enhance == "spell":
+                    query = correct_spelling(query)
+                elif args.enhance == "rewrite":
+                    query = rewrite_query(query)
+                else:
+                    query = expand_query(query)
                 print(f"Enhanced query ({args.enhance}): '{args.query}' -> '{query}'\n")
             search = HybridSearch(load_movies("data/movies.json"))
-            results = search.rrf_search(query, args.k, args.limit)
+            candidate_limit = args.limit * 5 if args.rerank_method else args.limit
+            results = search.rrf_search(query, args.k, candidate_limit)
+            if args.rerank_method == "individual":
+                from lib.reranking import rerank_individual
+
+                candidates = results[:candidate_limit]
+                print(f"Re-ranking top {len(candidates)} results using individual method...", flush=True)
+                results = rerank_individual(query, candidates)
+                print(f"Reciprocal Rank Fusion Results for '{query}' (k={args.k}):\n")
+            indent = "   " if args.rerank_method else "  "
             for i, result in enumerate(results[:args.limit], start=1):
                 if i > 1:
                     print()
                 print(f"{i}. {result['title']}")
-                print(f"  RRF Score: {result['rrf_score']:.3f}")
+                if args.rerank_method:
+                    print(f"{indent}Re-rank Score: {result['rerank_score']:.3f}/10")
+                print(f"{indent}RRF Score: {result['rrf_score']:.3f}")
                 bm25_rank = result["bm25_rank"] if result["bm25_rank"] is not None else "N/A"
                 semantic_rank = result["semantic_rank"] if result["semantic_rank"] is not None else "N/A"
-                print(f"  BM25 Rank: {bm25_rank}, Semantic Rank: {semantic_rank}")
-                print(f"  {result['description'][:100]}...")
+                print(f"{indent}BM25 Rank: {bm25_rank}, Semantic Rank: {semantic_rank}")
+                print(f"{indent}{result['description'][:100]}...")
         case _:
             parser.print_help()
 

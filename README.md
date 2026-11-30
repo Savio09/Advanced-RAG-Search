@@ -228,3 +228,51 @@ Now we introduce Vector databases. These vector database use special indexing te
   ```
 
   NOTE: The k parameter (a constant) controls how much more weight we give to higher-ranked results vs. lower-ranked ones.
+
+6. ## Re-ranking
+
+**We use the user's query to retrieve movies first. Then we use that same query again to score and reorder the movies we retrieved.** That's the sequence I need to keep in mind when thinking about re-ranking.
+
+First, what do I mean by a *document* here? In my application, it's a movie record from `data/movies.json`, containing an ID, a title, and a description. These records already exist in my dataset. The search finds relevant records, and the re-ranking step takes a closer look at some of those results.
+
+Let's walk through an example. The user searches for **`family movie about bears in the woods`** and asks for 3 results.
+
+**Step 1: Retrieve candidates using the query.** I pass that query to `rrf_search`. BM25 searches for matching words in the indexed movie titles and descriptions. Semantic search converts the same query into an embedding and compares it with the movie chunk embeddings. Each chunk is associated with a movie, and my semantic search uses each movie's best chunk score to rank the movies. RRF then combines the BM25 and semantic rankings by movie ID.
+
+So the movies at this point were already found using the user's query. Their titles and descriptions come from the original movie records. If re-ranking is enabled, I take up to `5 * limit` candidates from this RRF list. For 3 final results, that gives me up to 15 movies to examine more carefully.
+
+**Step 2: Score those candidates against the same query.** This is where `rerank_individual` comes in. For each of the 15 movies, I send the LLM the query, the movie's title, and its full description. When I say I'm "combining the document with the query," I simply mean putting those pieces of text together in the same prompt. For example, using a made-up movie:
+
+```text
+Query: "family movie about bears in the woods"
+Movie: Forest Terror - A bear hunts a group of campers in a remote forest.
+
+Consider direct relevance, user intent, and content appropriateness.
+How well does this movie match the query?
+Rate 0-10. Output only the number.
+```
+
+Now, that movie could have appeared in the initial results because it matches words and concepts like *bear* and *woods*. But the user also said *family movie*. That part matters! By reading the query alongside the movie's description, the LLM can judge that a horror movie about campers being attacked is a poor fit for the whole request. An animated adventure about a bear family in the woods could receive a higher score, even if it appeared further down the RRF list.
+
+This is called *individual* re-ranking because I make one LLM call per movie. The query stays the same across those calls; the movie title and description change. The model returns one score from 0 to 10 for each movie. My code then sorts the candidates by those new scores and returns the top 3. The model receives the full description, even though I only print the first 100 characters in the terminal.
+
+Here's the flow in my code:
+
+```text
+User's query
+    -> BM25 and semantic search use the query to find movies
+    -> RRF combines their rankings
+    -> Take up to 15 candidate movies
+    -> Send the same query + one movie's title and description to the LLM
+       Repeat for each candidate
+    -> Sort the movies by their LLM scores
+    -> Return the top 3
+```
+
+If I use `--enhance`, the enhanced query becomes the query used for both retrieval and re-ranking. The two stages still follow the same sequence.
+
+**Re-ranking changes the order of movies already retrieved; it doesn't retrieve new movies.** This explains why I collect more candidates than I plan to return. If I only gave the LLM the first 3 movies, it could only rearrange those 3. Taking 15 gives a good match at position 8 a chance to move into the final results. But if the right movie never makes that shortlist, re-ranking can't bring it back.
+
+I also keep the original RRF score and the BM25 and semantic ranks attached to each movie. They help me see how it reached the shortlist. The final order comes from the new LLM score; I don't add that score to the RRF score. If two movies get the same LLM score, they keep their order from the RRF results.
+
+The tradeoff is the extra time and model calls. For 15 candidates, I make 15 separate requests and pause for 3 seconds between them to reduce the chance of hitting a rate limit. That's 14 pauses, or 42 seconds of waiting, plus the model's response time. This is why I apply this step to a shortlist. And the LLM's score is still a judgment, so I'd need to compare results on real queries to check whether this extra step actually improves my search.
